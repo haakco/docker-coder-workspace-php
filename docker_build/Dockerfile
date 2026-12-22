@@ -41,7 +41,7 @@ ARG BASE_IMAGE_VERSION=latest
 
 # Declared globally because both stages verify the same set: the toolchain stage
 # builds it, the final stage proves it still loads where the image ships it.
-ARG PHP_EXTENSION_VERSIONS="8.3.37 8.5.13"
+ARG PHP_EXTENSION_VERSIONS="8.3.38 8.5.13"
 
 # Declared globally because a FROM may only use ARGs declared before the first
 # FROM: the toolchain stage runs on a stable Ubuntu image, deliberately not on
@@ -203,7 +203,7 @@ RUN --mount=type=secret,id=github_token \
     # every version, and the plugin refuses its PECL path on PHP 8.5 or newer with "PECL is
     # not available for PHP 8.5.5 in this plugin", because 8.5 no longer ships the pecl
     # binary. The list is passed as an environment variable to the one install that can use
-    # it instead - see the php@8.3.37 layer - and 8.5 gets the same extensions built from
+    # it instead - see the php@8.3.38 layer - and 8.5 gets the same extensions built from
     # source in the layer after it.
     && post_install="$MISE_DATA_DIR/plugins/php/hooks/post_install.lua" \
     && [ -f "$post_install" ] \
@@ -225,11 +225,12 @@ RUN --mount=type=cache,id=coder-php-ccache-${TARGETARCH},target=/php-ccache \
     export GITHUB_TOKEN="$(cat /run/secrets/github_token 2>/dev/null || true)" \
     && CC="ccache gcc" CXX="ccache g++" CCACHE_DIR=/php-ccache \
        CCACHE_BASEDIR=/tmp CCACHE_NOHASHDIR=1 MISE_DATA_DIR=/opt/mise MISE_YES=1 PHP_VERBOSE=1 PHP_SKIP_DEPS=1 \
-       mise install php@8.3.37 \
+       mise install php@8.3.38 \
     && CCACHE_DIR=/php-ccache ccache --show-stats
 
-# Bake the versions PHP workspaces pin: 8.3.37 for WordPress (awthy) and
-# 8.5.13 for every PHP 8.5 project. Keep one 8.5 patch so the image builds once
+# Bake the versions PHP workspaces pin: 8.3.38 for WordPress (awthy) and
+# 8.5.13 for every PHP 8.5 project. PHP 8.6 waits for a PECL igbinary release that
+# compiles against it (igbinary/igbinary#428). Keep one 8.5 patch so the image builds once
 # and consumers reuse it instead of compiling a missing patch at startup.
 #
 # These versions do not use the plugin's PECL path. It cannot build PECL extensions on 8.5 at
@@ -341,7 +342,7 @@ RUN MISE_DATA_DIR=/opt/mise mise reshim \
 # -----------------------------------------------------------------------------
 # Rust CLI toolchain, built here with the estate's compiler cache.
 #
-# Hosting pins rust, zig and five `cargo:*` tools in its own mise.toml. They are
+# Hosting pins rust, zig and six `cargo:*` tools in its own mise.toml. They are
 # not part of the baked shared set, so every workspace start ran `cargo install`
 # for all five, and the result landed in /opt/mise's writable container layer,
 # which a replacement Pod discards. Measured on hosting-dev3, 2026-10-26: all five
@@ -353,7 +354,7 @@ RUN MISE_DATA_DIR=/opt/mise mise reshim \
 # BuildKit cache mount. ccache cannot do this - it wraps a C/C++ compiler and
 # never sees a rustc call.
 #
-# The five tools share one layer on purpose: cargo-binstall supplies four of them
+# The six tools share one layer on purpose: cargo-binstall supplies all but one of them
 # as release binaries, so a pin bump costs a download rather than a compile, and
 # five near-identical RUN blocks would be maintenance for almost no cache reuse.
 #
@@ -363,15 +364,16 @@ RUN MISE_DATA_DIR=/opt/mise mise reshim \
 # -----------------------------------------------------------------------------
 ARG RUST_VERSION="1.100.1"
 ARG ZIG_VERSION="0.17.1"
+ARG CARGO_CHEF_VERSION="0.1.78"
 ARG CARGO_DENY_VERSION="0.22.2"
 ARG CARGO_MACHETE_VERSION="0.10.1"
 ARG CARGO_XWIN_VERSION="0.24.2"
 ARG CARGO_ZIGBUILD_VERSION="0.24.1"
-ARG OPENAPI_TO_RUST_VERSION="0.24.0"
+ARG OPENAPI_TO_RUST_VERSION="0.25.0"
 # With cargo-binstall present, mise installs each cargo:* tool from its author-published
 # release binary and compiles only a tool that publishes none (openapi-to-rust). Compiling all
 # five took ~24 minutes on two jobs and pushed the build past its 45-minute limit (2026-11-12/13).
-ARG CARGO_BINSTALL_VERSION="1.29.0"
+ARG CARGO_BINSTALL_VERSION="1.31.0"
 ARG CARGO_BUILD_JOBS=2
 
 # mise installs a toolchain but does not select a version for its shims. Without a
@@ -383,9 +385,9 @@ ARG CARGO_BUILD_JOBS=2
 # selection is untouched: workspaces keep choosing their tools from the project's
 # mise.toml and the dotfiles config, never from this image. The file is removed by
 # the assertion layer, so the published image carries no build-time selection.
-RUN printf '[tools]\nrust = "%s"\nzig = "%s"\ncargo-binstall = "%s"\n"cargo:cargo-deny" = "%s"\n"cargo:cargo-machete" = "%s"\n"cargo:cargo-xwin" = "%s"\n"cargo:cargo-zigbuild" = "%s"\n"cargo:openapi-to-rust" = "%s"\n' \
+RUN printf '[tools]\nrust = "%s"\nzig = "%s"\ncargo-binstall = "%s"\n"cargo:cargo-chef" = "%s"\n"cargo:cargo-deny" = "%s"\n"cargo:cargo-machete" = "%s"\n"cargo:cargo-xwin" = "%s"\n"cargo:cargo-zigbuild" = "%s"\n"cargo:openapi-to-rust" = "%s"\n' \
       "${RUST_VERSION}" "${ZIG_VERSION}" "${CARGO_BINSTALL_VERSION}" \
-      "${CARGO_DENY_VERSION}" "${CARGO_MACHETE_VERSION}" \
+      "${CARGO_CHEF_VERSION}" "${CARGO_DENY_VERSION}" "${CARGO_MACHETE_VERSION}" \
       "${CARGO_XWIN_VERSION}" "${CARGO_ZIGBUILD_VERSION}" \
       "${OPENAPI_TO_RUST_VERSION}" > /opt/mise-build-pins.toml \
     && cat /opt/mise-build-pins.toml
@@ -398,7 +400,7 @@ RUN --mount=type=secret,id=github_token \
        mise install "rust@${RUST_VERSION}" "zig@${ZIG_VERSION}" "cargo-binstall@${CARGO_BINSTALL_VERSION}" \
     && MISE_DATA_DIR=/opt/mise mise reshim
 
-# One Cargo target directory across all five tools: they overlap heavily on
+# One Cargo target directory across all six tools: they overlap heavily on
 # crates (regex, globset, grep-*, bstr), and a per-tool target would compile each
 # copy separately. All mounts are disposable - an empty cache still produces the
 # same binaries.
@@ -440,6 +442,7 @@ RUN --mount=type=cache,id=coder-php-rust-target-${TARGETARCH},target=/var/cache/
       echo 'WARNING: sccache absent from the base image chain; Rust tools build uncached.' >&2; \
     fi; \
     for spec in \
+      "cargo:cargo-chef@${CARGO_CHEF_VERSION}" \
       "cargo:cargo-deny@${CARGO_DENY_VERSION}" \
       "cargo:cargo-machete@${CARGO_MACHETE_VERSION}" \
       "cargo:cargo-xwin@${CARGO_XWIN_VERSION}" \
@@ -459,7 +462,7 @@ RUN set -eu; \
     export MISE_DATA_DIR=/opt/mise MISE_AUTO_INSTALL=false MISE_EXEC_AUTO_INSTALL=false; \
     export MISE_GLOBAL_CONFIG_FILE=/opt/mise-build-pins.toml; \
     for tool in rust zig \
-                cargo:cargo-deny cargo:cargo-machete cargo:cargo-xwin \
+                cargo:cargo-chef cargo:cargo-deny cargo:cargo-machete cargo:cargo-xwin \
                 cargo:cargo-zigbuild cargo:openapi-to-rust; do \
       install_path="$(mise where "$tool")"; \
       case "$install_path" in \
@@ -470,6 +473,7 @@ RUN set -eu; \
     done; \
     mise exec -- rustc --version; \
     mise exec -- zig version; \
+    mise exec -- cargo chef --version; \
     mise exec -- cargo deny --version; \
     mise exec -- cargo machete --version; \
     mise exec -- openapi-to-rust --version; \
@@ -567,7 +571,7 @@ corepack --version
 pi --version
 # Runtime PHP upgrades must be able to download as the workspace user.
 test -w /opt/mise/downloads/php
-for version in 8.3.37 8.5.13; do
+for version in 8.3.38 8.5.13; do
     php="/opt/mise/installs/php/${version}/bin/php"
     test -x "$php"
     test "$("$php" -r 'echo PHP_VERSION;')" = "$version"

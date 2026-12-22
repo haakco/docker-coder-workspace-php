@@ -11,9 +11,9 @@ Build-time headers for common PHP core extensions (xml, openssl, curl, gd with a
 
 ## Who uses it
 
-The Dockerfile bakes PHP 8.3.37 and 8.5.13 with the shared core and PECL extension
-set. PHP 8.5 projects share the single 8.5.13 patch. awthy keeps 8.3.37 because it is a WordPress
-project. A version missing from this image is compiled in every new workspace Pod
+The Dockerfile bakes PHP 8.3.38 and 8.5.13 with the shared core and PECL extension
+set. PHP 8.5 projects share the single 8.5.13 patch. custd and hosting pin 8.6.0, which their
+workspaces compile themselves until PECL `igbinary` supports it (igbinary/igbinary#428). awthy keeps 8.3.38 because it is a WordPress project. A version missing from this image is compiled in every new workspace Pod
 because `/opt/mise` is not a persistent volume.
 
 PHP Coder workspaces include:
