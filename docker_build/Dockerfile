@@ -41,7 +41,7 @@ ARG BASE_IMAGE_VERSION=latest
 
 # Declared globally because both stages verify the same set: the toolchain stage
 # builds it, the final stage proves it still loads where the image ships it.
-ARG PHP_EXTENSION_VERSIONS="8.3.38 8.5.13"
+ARG PHP_EXTENSION_VERSIONS="8.3.38 8.5.14"
 
 # Declared globally because a FROM may only use ARGs declared before the first
 # FROM: the toolchain stage runs on a stable Ubuntu image, deliberately not on
@@ -229,7 +229,7 @@ RUN --mount=type=cache,id=coder-php-ccache-${TARGETARCH},target=/php-ccache \
     && CCACHE_DIR=/php-ccache ccache --show-stats
 
 # Bake the versions PHP workspaces pin: 8.3.38 for WordPress (awthy) and
-# 8.5.13 for every PHP 8.5 project. PHP 8.6 waits for a PECL igbinary release that
+# 8.5.14 for every PHP 8.5 project. PHP 8.6 waits for a PECL igbinary release that
 # compiles against it (igbinary/igbinary#428). Keep one 8.5 patch so the image builds once
 # and consumers reuse it instead of compiling a missing patch at startup.
 #
@@ -242,7 +242,7 @@ RUN --mount=type=cache,id=coder-php-ccache-${TARGETARCH},target=/php-ccache \
     export GITHUB_TOKEN="$(cat /run/secrets/github_token 2>/dev/null || true)" \
     && CC="ccache gcc" CXX="ccache g++" CCACHE_DIR=/php-ccache \
        CCACHE_BASEDIR=/tmp CCACHE_NOHASHDIR=1 MISE_DATA_DIR=/opt/mise MISE_YES=1 PHP_VERBOSE=1 PHP_SKIP_DEPS=1 \
-       mise install php@8.5.13 \
+       mise install php@8.5.14 \
     && CCACHE_DIR=/php-ccache ccache --show-stats
 
 ARG PHP_EXTENSION_VERSIONS
@@ -571,7 +571,7 @@ corepack --version
 pi --version
 # Runtime PHP upgrades must be able to download as the workspace user.
 test -w /opt/mise/downloads/php
-for version in 8.3.38 8.5.13; do
+for version in 8.3.38 8.5.14; do
     php="/opt/mise/installs/php/${version}/bin/php"
     test -x "$php"
     test "$("$php" -r 'echo PHP_VERSION;')" = "$version"
