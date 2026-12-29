@@ -362,7 +362,7 @@ RUN MISE_DATA_DIR=/opt/mise mise reshim \
 # at a different version, so drift here silently restores the per-start compile
 # this layer exists to remove.
 # -----------------------------------------------------------------------------
-ARG RUST_VERSION="1.100.1"
+ARG RUST_VERSION="1.101.0"
 ARG ZIG_VERSION="0.17.1"
 ARG CARGO_CHEF_VERSION="0.1.78"
 ARG CARGO_DENY_VERSION="0.22.2"
